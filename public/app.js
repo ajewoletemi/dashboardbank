@@ -1,50 +1,13 @@
-const $=s=>document.querySelector(s);
-const authView=$("#authView"), dashboardView=$("#dashboardView");
-function setTab(tab){
-  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
-  $("#loginForm").classList.toggle("hidden",tab!=="login");
-  $("#registerForm").classList.toggle("hidden",tab!=="register");
-}
-document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
-async function api(url,options={}){
-  const response=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})},credentials:"same-origin"});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new Error(data.error||"Something went wrong.");
-  return data;
-}
-function showDashboard(user){
-  authView.classList.add("hidden");dashboardView.classList.remove("hidden");
-  $("#hello").textContent=`Welcome, ${user.fullName||"Customer"}`;
-  if(user.role==="admin"){ $("#adminPanel").classList.remove("hidden"); loadAdmin(); }
-  else $("#adminPanel").classList.add("hidden");
-}
-function showAuth(){dashboardView.classList.add("hidden");authView.classList.remove("hidden");}
-$("#loginForm").addEventListener("submit",async e=>{
-  e.preventDefault();const form=e.currentTarget;const button=form.querySelector("button");const msg=$("#loginMsg");
-  button.disabled=true;msg.textContent="";
-  try{const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))});showDashboard(data.user);}
-  catch(err){msg.textContent=err.message;}finally{button.disabled=false;}
-});
-$("#registerForm").addEventListener("submit",async e=>{
-  e.preventDefault();const form=e.currentTarget;const button=form.querySelector("button");const msg=$("#registerMsg");
-  button.disabled=true;msg.textContent="";
-  try{const data=await api("/api/auth/register",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))});showDashboard(data.user);}
-  catch(err){msg.textContent=err.message;}finally{button.disabled=false;}
-});
-$("#logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}finally{showAuth();}});
-async function loadAdmin(){
-  const host=$("#adminContent");
-  try{
-    const data=await api("/api/admin/overview");
-    const rows=data.users.map(u=>`<tr><td>${escapeHtml(u.full_name)}</td><td>${escapeHtml(u.email)}</td><td>${escapeHtml(u.role)}</td><td>${escapeHtml(u.status)}</td><td>${new Date(u.created_at).toLocaleDateString()}</td><td>${u.role==="customer"&&u.status==="active"?`<button class="suspend" data-suspend="${u.id}">Suspend</button>`:"—"}</td></tr>`).join("");
-    host.innerHTML=`<table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Action</th></tr></thead><tbody>${rows||"<tr><td colspan='6'>No profiles yet.</td></tr>"}</tbody></table><p class="bottom-note">Audit events recorded: ${data.events.length}. Password hashes are never displayed.</p>`;
-    host.querySelectorAll("[data-suspend]").forEach(btn=>btn.addEventListener("click",async()=>{
-      if(!confirm("Suspend this demo customer profile?"))return;
-      try{await api(`/api/admin/users/${btn.dataset.suspend}/suspend`,{method:"POST",body:"{}"});loadAdmin();}
-      catch(err){alert(err.message);}
-    }));
-  }catch(err){host.textContent=err.message;}
-}
-function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-$("#year").textContent=new Date().getFullYear();
-api("/api/me").then(data=>showDashboard(data.user)).catch(()=>showAuth());
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);const auth=$("#authScreen"),app=$("#appScreen");
+function tab(t){$$(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));$("#loginForm").classList.toggle("hidden",t!=="login");$("#registerForm").classList.toggle("hidden",t!=="register")}$$("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{"Content-Type":"application/json",...(opt.headers||{})},credentials:"same-origin"});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d}
+function go(p){$$(".page").forEach(x=>x.classList.add("hidden"));$("#page-"+p)?.classList.remove("hidden");if(p==="admin")$("#adminPanel").classList.remove("hidden");$$(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#crumb").textContent=p==="profile"?"Profile & security":p[0].toUpperCase()+p.slice(1);$(".sidebar").classList.remove("open")}
+function show(u){auth.classList.add("hidden");app.classList.remove("hidden");const n=u.fullName||"Account holder";$("#welcomeName").textContent="Welcome, "+n.split(" ")[0];$("#avatar").textContent=n[0].toUpperCase();$("#profileAvatar").textContent=n[0].toUpperCase();$("#profileName").textContent=n;$("#profileEmail").textContent=u.email||"";$("#profileRole").textContent=u.role==="admin"?"Administrator":"Customer";if(u.role==="admin"&&!$('[data-page="admin"]')){const b=document.createElement("button");b.className="nav";b.dataset.page="admin";b.textContent="⚙  Administration";$("nav:last-of-type").appendChild(b);b.onclick=()=>{go("admin");loadAdmin()}}go("overview")}
+function fail(){app.classList.add("hidden");auth.classList.remove("hidden")}
+async function submit(form,msg,url){const b=form.querySelector("button");b.disabled=true;$(msg).textContent="";try{show((await api(url,{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))})).user)}catch(e){$(msg).textContent=e.message}finally{b.disabled=false}}
+$("#loginForm").onsubmit=e=>{e.preventDefault();submit(e.currentTarget,"#loginMsg","/api/auth/login")};$("#registerForm").onsubmit=e=>{e.preventDefault();submit(e.currentTarget,"#registerMsg","/api/auth/register")};
+$("#logoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST"})}finally{fail()}};$("#menuBtn").onclick=()=>$(".sidebar").classList.toggle("open");
+$$("[data-page]").forEach(b=>b.addEventListener("click",()=>{go(b.dataset.page);if(b.dataset.page==="admin")loadAdmin()}));
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function loadAdmin(){const h=$("#adminContent");h.textContent="Loading…";try{const d=await api("/api/admin/overview");h.innerHTML=`<div style="overflow:auto"><table class="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th></tr></thead><tbody>${d.users.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${new Date(u.created_at).toLocaleDateString()}</td></tr>`).join("")||"<tr><td colspan='5'>No records.</td></tr>"}</tbody></table></div><p class="security">Recent audit events: ${d.events.length}</p>`}catch(e){h.textContent=e.message}}
+$(".year").textContent=new Date().getFullYear();$("#today").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});api("/api/me").then(d=>show(d.user)).catch(fail);
